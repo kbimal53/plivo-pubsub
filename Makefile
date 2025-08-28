@@ -134,4 +134,4 @@ logs: ## Show server logs (if running in background)
 	@echo "Server logs:"
 	@tail -f /tmp/pubsub-server.log 2>/dev/null || echo "No log file found. Server may not be running or not logging to file."
 
-.PHONY: run-auth run-custom run-dev run-background run-background-auth stop test-api-auth test-quick demo status logs
+.PHONY: run run-no-auth run-custom run-dev run-background run-background-auth stop test-api-auth test-quick demo status logs
