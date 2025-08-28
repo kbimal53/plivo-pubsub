@@ -12,8 +12,6 @@ import (
 	"plivo-pubsub/pkg/pubsub"
 	"syscall"
 	"time"
-
-	"github.com/gorilla/mux"
 )
 
 func main() {
