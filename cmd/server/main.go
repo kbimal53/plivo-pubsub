@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"plivo-pubsub/internal/middleware"
 	"plivo-pubsub/internal/websocket"
 	httphandler "plivo-pubsub/internal/http"
 	"plivo-pubsub/pkg/pubsub"
@@ -18,22 +19,37 @@ func main() {
 	var (
 		addr = flag.String("addr", ":8080", "HTTP service address")
 		wsPath = flag.String("ws-path", "/ws", "WebSocket endpoint path")
+		apiKey = flag.String("api-key", "", "API key for authentication (optional)")
 	)
 	flag.Parse()
 
 	log.Printf("Starting PubSub server on %s", *addr)
+	if *apiKey != "" {
+		log.Printf("Authentication enabled with API key")
+	} else {
+		log.Printf("Authentication disabled")
+	}
 
 	// Create pub/sub system
 	ps := pubsub.NewPubSub()
 
+	// Create auth configuration
+	authConfig := middleware.NewAuthConfig(*apiKey)
+
 	// Create WebSocket hub
-	hub := websocket.NewHub(ps)
+	hub := websocket.NewHub(ps, authConfig)
 
 	// Create HTTP handler
 	httpHandler := httphandler.NewHandler(ps)
 
 	// Setup routes
 	router := httpHandler.SetupRoutes()
+	
+	// Apply authentication middleware to all routes if enabled
+	if authConfig.Enabled {
+		router.Use(authConfig.APIKeyMiddleware)
+	}
+	
 	router.HandleFunc(*wsPath, hub.HandleWebSocket)
 
 	// Enable CORS for all routes
@@ -96,7 +112,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key")
 
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(http.StatusOK)

@@ -38,6 +38,11 @@ type Error struct {
 	Message string `json:"message"`
 }
 
+// Error implements the error interface
+func (e *Error) Error() string {
+	return e.Message
+}
+
 // TopicInfo represents topic information for REST API
 type TopicInfo struct {
 	Name        string `json:"name"`

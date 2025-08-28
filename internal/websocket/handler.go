@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"plivo-pubsub/internal/domain"
+	"plivo-pubsub/internal/middleware"
 	"plivo-pubsub/pkg/pubsub"
 	"sync"
 	"time"
@@ -339,18 +340,20 @@ func (c *Client) sendError(requestID, code, message string) {
 
 // Hub manages WebSocket connections
 type Hub struct {
-	clients  map[*Client]bool
-	pubsub   *pubsub.PubSub
-	register chan *Client
+	clients    map[*Client]bool
+	pubsub     *pubsub.PubSub
+	authConfig *middleware.AuthConfig
+	register   chan *Client
 	unregister chan *Client
-	mu       sync.RWMutex
+	mu         sync.RWMutex
 }
 
 // NewHub creates a new WebSocket hub
-func NewHub(ps *pubsub.PubSub) *Hub {
+func NewHub(ps *pubsub.PubSub, authConfig *middleware.AuthConfig) *Hub {
 	return &Hub{
 		clients:    make(map[*Client]bool),
 		pubsub:     ps,
+		authConfig: authConfig,
 		register:   make(chan *Client),
 		unregister: make(chan *Client),
 	}
@@ -382,6 +385,12 @@ func (h *Hub) Run(ctx context.Context) {
 
 // HandleWebSocket handles WebSocket upgrade and client management
 func (h *Hub) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
+	// Validate authentication if enabled
+	if err := h.authConfig.ValidateWebSocketAuth(r); err != nil {
+		http.Error(w, err.(*domain.Error).Message, http.StatusUnauthorized)
+		return
+	}
+	
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("WebSocket upgrade error: %v", err)

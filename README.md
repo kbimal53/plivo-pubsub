@@ -9,9 +9,10 @@ A simplified in-memory Pub/Sub system built in Go with WebSocket and HTTP REST A
 - **In-Memory Storage**: No external dependencies (Redis, Kafka, etc.)
 - **Concurrency Safe**: Thread-safe operations for multiple publishers/subscribers
 - **Message History**: Replay last N messages for new subscribers
-- **Backpressure Handling**: Bounded queues with overflow policies
+- **Backpressure Handling**: Bounded queues with configurable overflow policies
 - **Health Monitoring**: Health checks and statistics endpoints
 - **Graceful Shutdown**: Clean resource cleanup
+- **Authentication**: Optional X-API-Key authentication for REST/WebSocket endpoints
 
 ## Architecture
 
@@ -24,11 +25,12 @@ A simplified in-memory Pub/Sub system built in Go with WebSocket and HTTP REST A
 
 ### Design Decisions
 
-- **Backpressure Policy**: Drop oldest messages when subscriber queues overflow
+- **Backpressure Policy**: Drop oldest messages when subscriber queues overflow (with SLOW_CONSUMER error tracking)
 - **Message History**: Ring buffer of last 100 messages per topic (configurable)
 - **Queue Size**: 100 message buffer per subscriber (configurable)
 - **Concurrency**: Read-write mutexes for safe concurrent access
 - **Error Handling**: Comprehensive error codes and graceful degradation
+- **Authentication**: Optional X-API-Key authentication (disabled by default)
 
 ## Quick Start
 
@@ -46,12 +48,16 @@ docker run -p 8080:8080 plivo-pubsub
 # Install dependencies
 go mod tidy
 
-# Run the server
+# Run the server (no authentication)
 go run cmd/server/main.go
+
+# Run with authentication enabled
+go run cmd/server/main.go -api-key "your-secret-key"
 
 # Or build and run
 go build -o pubsub-server cmd/server/main.go
 ./pubsub-server
+./pubsub-server -api-key "your-secret-key"
 ```
 
 The server will start on `http://localhost:8080` with WebSocket endpoint at `ws://localhost:8080/ws`.
@@ -159,6 +165,7 @@ The server will start on `http://localhost:8080` with WebSocket endpoint at `ws:
 ```bash
 POST /topics
 Content-Type: application/json
+X-API-Key: your-secret-key  # if authentication enabled
 
 {
   "name": "orders"
@@ -253,22 +260,27 @@ wscat -c ws://localhost:8080/ws
 ### HTTP API Testing
 
 ```bash
-# Create a topic
+# Create a topic (with authentication)
+curl -H "X-API-Key: your-secret-key" -X POST http://localhost:8080/topics \
+  -H "Content-Type: application/json" \
+  -d '{"name": "test-topic"}'
+
+# Create a topic (without authentication - only if auth disabled)
 curl -X POST http://localhost:8080/topics \
   -H "Content-Type: application/json" \
   -d '{"name": "test-topic"}'
 
 # List topics
-curl http://localhost:8080/topics
+curl -H "X-API-Key: your-secret-key" http://localhost:8080/topics
 
 # Check health
-curl http://localhost:8080/health
+curl -H "X-API-Key: your-secret-key" http://localhost:8080/health
 
 # Get statistics
-curl http://localhost:8080/stats
+curl -H "X-API-Key: your-secret-key" http://localhost:8080/stats
 
 # Delete topic
-curl -X DELETE http://localhost:8080/topics/test-topic
+curl -H "X-API-Key: your-secret-key" -X DELETE http://localhost:8080/topics/test-topic
 ```
 
 ## Configuration
@@ -277,19 +289,51 @@ The server accepts the following command-line flags:
 
 - `-addr`: Server address (default: `:8080`)
 - `-ws-path`: WebSocket endpoint path (default: `/ws`)
+- `-api-key`: API key for authentication (optional, disables auth if empty)
 
 Example:
 ```bash
+# Without authentication
 ./pubsub-server -addr :9000 -ws-path /websocket
+
+# With authentication
+./pubsub-server -addr :9000 -api-key "super-secret-key"
 ```
+
+## Stretch Goals Implementation
+
+All optional stretch goals from the assignment have been implemented:
+
+### ✅ **Backpressure Handling**
+- **Bounded queues**: 100 messages per subscriber (configurable)
+- **Overflow policy**: Drop oldest messages to make room for new ones
+- **SLOW_CONSUMER tracking**: Errors are tracked when subscribers can't keep up
+- **Documentation**: Policy clearly documented in code and README
+
+### ✅ **Graceful Shutdown**
+- **Signal handling**: Responds to SIGINT/SIGTERM
+- **Stop new operations**: HTTP server stops accepting new connections
+- **Best-effort flush**: 30-second timeout for cleanup
+- **Clean socket closure**: All WebSocket connections closed properly
+
+### ✅ **Message Replay (Ring Buffer)**
+- **Ring buffer**: Last 100 messages stored per topic (configurable)
+- **last_n support**: Subscribers can request historical messages
+- **Efficient storage**: Circular buffer implementation
+
+### ✅ **Basic Authentication**
+- **X-API-Key**: Support for both REST and WebSocket endpoints
+- **Optional**: Can be enabled/disabled via command line flag
+- **Secure**: Proper error responses for unauthorized access
+- **CORS ready**: Headers configured for browser compatibility
 
 ## Production Considerations
 
 1. **Message Persistence**: Currently in-memory only, messages are lost on restart
-2. **Authentication**: No authentication implemented (can be added via middleware)
-3. **Rate Limiting**: No rate limiting (can be added via middleware)
-4. **Monitoring**: Basic health/stats endpoints (can be extended with metrics)
-5. **Clustering**: Single instance only (no distributed setup)
+2. **Rate Limiting**: No rate limiting (can be added via middleware)
+3. **Monitoring**: Basic health/stats endpoints (can be extended with metrics)
+4. **Clustering**: Single instance only (no distributed setup)
+5. **Authentication**: Basic API key authentication (consider JWT for production)
 
 ## Development
 

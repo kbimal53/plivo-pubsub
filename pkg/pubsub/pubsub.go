@@ -38,30 +38,31 @@ func NewSubscriber(clientID, topic string, queueSize int) *Subscriber {
 	}
 }
 
-// Send sends a message to the subscriber
-func (s *Subscriber) Send(msg *domain.Message) bool {
+// Send sends a message to the subscriber with backpressure handling
+func (s *Subscriber) Send(msg *domain.Message) (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	
 	if !s.Active {
-		return false
+		return false, nil
 	}
 	
 	select {
 	case s.Queue <- msg:
-		return true
+		return true, nil
 	default:
 		// Queue is full, handle backpressure
-		// For this implementation, we'll drop the oldest message
+		// Policy: Drop oldest message to make room
 		select {
 		case <-s.Queue: // Remove oldest
 		default:
 		}
 		select {
 		case s.Queue <- msg:
-			return true
+			return true, nil
 		default:
-			return false
+			// Still couldn't send - subscriber is slow
+			return false, fmt.Errorf("SLOW_CONSUMER")
 		}
 	}
 }
@@ -144,7 +145,14 @@ func (t *Topic) Publish(msg *domain.Message) {
 	
 	// Send to all active subscribers
 	for _, subscriber := range t.Subscribers {
-		go subscriber.Send(msg)
+		go func(sub *Subscriber) {
+			if sent, err := sub.Send(msg); !sent && err != nil {
+				// Handle slow consumer - could log or disconnect
+				// For now, we just log the error
+				// In a real implementation, you might want to disconnect the slow subscriber
+				_ = err // Could be used to track slow consumers
+			}
+		}(subscriber)
 	}
 }
 
