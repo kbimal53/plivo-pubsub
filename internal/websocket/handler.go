@@ -66,7 +66,14 @@ func (c *Client) Close() {
 		c.PubSub.Unsubscribe(subscriber.Topic, subscriber.ID)
 	}
 	
-	close(c.Send)
+	// Close send channel only if it's not already closed
+	select {
+	case <-c.Send:
+		// Channel is already closed
+	default:
+		close(c.Send)
+	}
+	
 	c.Conn.Close()
 }
 
