@@ -232,6 +232,17 @@ func (ps *PubSub) DeleteTopic(name string) error {
 func (ps *PubSub) Subscribe(clientID, topicName string, lastN int) (*Subscriber, []*domain.Message, error) {
 	ps.mu.RLock()
 	topic, exists := ps.topics[topicName]
+	
+	// Debug logging to understand the issue
+	fmt.Printf("DEBUG: Subscribe request - clientID: %s, topicName: '%s', exists: %v\n", clientID, topicName, exists)
+	fmt.Printf("DEBUG: Available topics: %v\n", func() []string {
+		var names []string
+		for name := range ps.topics {
+			names = append(names, fmt.Sprintf("'%s'", name))
+		}
+		return names
+	}())
+	
 	ps.mu.RUnlock()
 	
 	if !exists {
