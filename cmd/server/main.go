@@ -17,13 +17,25 @@ import (
 
 func main() {
 	var (
-		addr = flag.String("addr", ":8080", "HTTP service address")
+		addr = flag.String("addr", "", "HTTP service address (defaults to :PORT or :8080)")
 		wsPath = flag.String("ws-path", "/ws", "WebSocket endpoint path")
 		apiKey = flag.String("api-key", "", "API key for authentication (optional)")
 	)
 	flag.Parse()
 
-	log.Printf("Starting PubSub server on %s", *addr)
+	// Get the port from environment variable (for Render deployment)
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080" // Fallback for local development
+	}
+
+	// Use command line addr if provided, otherwise use PORT from environment
+	listenAddr := *addr
+	if listenAddr == "" {
+		listenAddr = ":" + port
+	}
+
+	log.Printf("Starting PubSub server on %s", listenAddr)
 	if *apiKey != "" {
 		log.Printf("Authentication enabled with API key")
 	} else {
@@ -57,7 +69,7 @@ func main() {
 
 	// Create server
 	server := &http.Server{
-		Addr:         *addr,
+		Addr:         listenAddr,
 		Handler:      router,
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
@@ -74,9 +86,16 @@ func main() {
 
 	// Start server in a goroutine
 	go func() {
-		log.Printf("Server listening on %s", *addr)
-		log.Printf("WebSocket endpoint: ws://localhost%s%s", *addr, *wsPath)
-		log.Printf("REST API: http://localhost%s", *addr)
+		log.Printf("Server listening on %s", listenAddr)
+		
+		// For local development, show localhost URLs
+		if port == "8080" || listenAddr == ":8080" {
+			log.Printf("WebSocket endpoint: ws://localhost%s%s", listenAddr, *wsPath)
+			log.Printf("REST API: http://localhost%s", listenAddr)
+		} else {
+			log.Printf("WebSocket endpoint: %s", *wsPath)
+			log.Printf("REST API endpoints available")
+		}
 		
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Server failed to start: %v", err)

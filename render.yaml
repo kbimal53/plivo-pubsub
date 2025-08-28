@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: plivo-pubsub
+    env: go
+    buildCommand: go build -o build/pubsub-server cmd/server/main.go
+    startCommand: ./build/pubsub-server -api-key $API_KEY
+    envVars:
+      - key: API_KEY
+        value: your-production-api-key-here
+        # Change this to a secure random string for production
+    healthCheckPath: /health
