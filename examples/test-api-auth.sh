@@ -2,7 +2,7 @@
 # test-api-auth.sh - Test script for HTTP REST API with authentication
 
 BASE_URL="http://localhost:8080"
-API_KEY="final-test-key"
+API_KEY="${API_KEY:-development-secret-key}"  # Use environment variable or default
 
 echo "Testing PubSub HTTP API with Authentication..."
 echo "================================================"
